@@ -173,7 +173,14 @@ assign_datetime <-
     join_dat <-
       raw_dat |>
       dplyr::select(dplyr::all_of(c(id_vars, raw_var))) |>
-      sdtm_join(tgt_dat = tgt_dat, id_vars = id_vars)
+      sdtm_join(
+        tgt_dat =
+          if (!is.null(tgt_dat))
+            dplyr::select(tgt_dat, -dplyr::any_of(raw_var))
+          else
+            NULL,
+        id_vars = id_vars
+      )
 
     join_dat[raw_var] <- purrr::map(join_dat[raw_var], ~ recode(.x, from = "", to = NA_character_))
 
