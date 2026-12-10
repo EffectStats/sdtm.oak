@@ -53,20 +53,32 @@ sdtm_assign <- function(tgt_dat = NULL,
   assert_ct_spec(ct_spec, optional = TRUE)
   assert_ct_clst(ct_spec = ct_spec, ct_clst = ct_clst, optional = TRUE)
 
-  join_dat <-
+  raw_value_var <- raw_var
+  if (!raw_var %in% id_vars) {
+    raw_value_var <- "__oak_raw_value__"
+    existing_names <- c(names(raw_dat), names(tgt_dat), tgt_var)
+    while (raw_value_var %in% existing_names) {
+      raw_value_var <- paste0(raw_value_var, "_")
+    }
+  }
+
+  raw_join_dat <-
     raw_dat |>
-    dplyr::select(dplyr::all_of(c(id_vars, raw_var))) |>
-    sdtm_join(tgt_dat = tgt_dat, id_vars = id_vars)
+    dplyr::select(dplyr::all_of(c(id_vars, raw_var)))
+  if (raw_value_var != raw_var) {
+    raw_join_dat <- dplyr::rename_with(raw_join_dat, ~ raw_value_var, dplyr::all_of(raw_var))
+  }
+  join_dat <- sdtm_join(raw_dat = raw_join_dat, tgt_dat = tgt_dat, id_vars = id_vars)
 
   # Recode the raw variable following terminology.
-  tgt_val <- ct_map(join_dat[[raw_var]], ct_spec = ct_spec, ct_clst = ct_clst)
+  tgt_val <- ct_map(join_dat[[raw_value_var]], ct_spec = ct_spec, ct_clst = ct_clst)
 
   # Current target values
   cur_tgt_val <- join_dat[[tgt_var]] %||% as.vector(NA, mode = typeof(tgt_val))
 
   join_dat |>
     mutate("{tgt_var}" := dplyr::coalesce(cur_tgt_val, tgt_val)) |> # nolint object_name_linter()
-    dplyr::select(-dplyr::any_of(setdiff(raw_var, tgt_var))) |>
+    dplyr::select(-dplyr::any_of(c(setdiff(raw_value_var, raw_var), setdiff(raw_var, tgt_var)))) |>
     dplyr::relocate(dplyr::all_of(tgt_var), .after = dplyr::last_col())
 }
 
