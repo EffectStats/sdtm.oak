@@ -165,3 +165,110 @@ test_that("assign_ct works as expected with conditions across both data sets", {
   expect_identical(result1, expected_result)
   expect_identical(result2, expected_result)
 })
+
+test_that("assign_no_ct works when raw and target variable names are the same", {
+  raw_dat <- tibble::tibble(
+    oak_id = 1L:3L,
+    raw_source = "RAW",
+    patient_number = 101L:103L,
+    CMTRT = c("Aspirin", "Ibuprofen", "Paracetamol")
+  )
+
+  tgt_dat <- tibble::tibble(
+    oak_id = 1L:3L,
+    raw_source = "RAW",
+    patient_number = 101L:103L,
+    CMTRT = c("Existing", NA, "Existing Two")
+  )
+
+  result <- assign_no_ct(
+    tgt_dat = tgt_dat,
+    tgt_var = "CMTRT",
+    raw_dat = raw_dat,
+    raw_var = "CMTRT"
+  )
+
+  expected <- tgt_dat
+  expected$CMTRT <- c("Existing", "Ibuprofen", "Existing Two")
+
+  expect_identical(result, expected)
+
+  no_target <- assign_no_ct(tgt_var = "CMTRT", raw_dat = raw_dat, raw_var = "CMTRT")
+  expect_identical(no_target, raw_dat)
+
+  conditioned <- assign_no_ct(
+    tgt_dat = condition_add(tgt_dat, oak_id != 2L),
+    tgt_var = "CMTRT",
+    raw_dat = raw_dat,
+    raw_var = "CMTRT"
+  )
+  expect_identical(conditioned, tgt_dat)
+})
+
+test_that("assign_ct works when raw and target variable names are the same", {
+  raw_dat <- tibble::tibble(
+    oak_id = 1L:3L,
+    raw_source = "RAW",
+    patient_number = 101L:103L,
+    CMDOSU = c("mg", "Gram", "g")
+  )
+
+  tgt_dat <- tibble::tibble(
+    oak_id = 1L:3L,
+    raw_source = "RAW",
+    patient_number = 101L:103L,
+    CMDOSU = c("MILLIGRAM", NA, "GRAM")
+  )
+
+  ct_spec <- tibble::tibble(
+    codelist_code = "C71620",
+    term_code = c("C28254", "C48155", "C42576"),
+    CodedData = c("mg", "g", "Gram"),
+    term_value = c("MILLIGRAM", "GRAM", "GRAM"),
+    collected_value = c("mg", "g", "Gram"),
+    term_synonyms = c("Milligram", "g", "Gram")
+  )
+
+  result <- assign_ct(
+    tgt_dat = tgt_dat,
+    tgt_var = "CMDOSU",
+    raw_dat = raw_dat,
+    raw_var = "CMDOSU",
+    ct_spec = ct_spec,
+    ct_clst = "C71620"
+  )
+
+  expected <- tgt_dat
+  expected$CMDOSU <- c("MILLIGRAM", "GRAM", "GRAM")
+
+  expect_identical(result, expected)
+
+  no_target <- assign_ct(
+    tgt_var = "CMDOSU",
+    raw_dat = raw_dat,
+    raw_var = "CMDOSU",
+    ct_spec = ct_spec,
+    ct_clst = "C71620"
+  )
+  expect_identical(no_target$CMDOSU, c("MILLIGRAM", "GRAM", "GRAM"))
+})
+
+test_that("assignment handles join keys and temporary-name collisions", {
+  raw_dat <- tibble::tibble(
+    oak_id = 1L:2L,
+    raw_source = "RAW",
+    patient_number = 101L:102L,
+    value = c("A", "B"),
+    `__oak_raw_value__` = c("keep A", "keep B")
+  )
+
+  key_result <- assign_no_ct(tgt_var = "SUBJECT", raw_dat = raw_dat, raw_var = "patient_number")
+  expect_identical(key_result$SUBJECT, raw_dat$patient_number)
+
+  collision_result <- assign_no_ct(
+    tgt_var = "__oak_raw_value__",
+    raw_dat = dplyr::select(raw_dat, -`__oak_raw_value__`),
+    raw_var = "value"
+  )
+  expect_identical(collision_result$`__oak_raw_value__`, raw_dat$value)
+})
